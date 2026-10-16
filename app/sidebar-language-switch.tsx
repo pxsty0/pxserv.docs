@@ -56,6 +56,7 @@ const localizedRoutes: Array<Record<Locale, string>> = [
   { en: "/rust-library/", tr: "/rust-kutuphanesi/" },
   { en: "/map-feature/", tr: "/harita-ozelligi/" },
   { en: "/ota-feature/", tr: "/ota-ozelligi/" },
+  { en: "/automation-feature/", tr: "/otomasyon-ozelligi/" },
   {
     en: "/realtime-connection/",
     tr: "/gercek-zamanli-baglanti/",

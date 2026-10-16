@@ -3,7 +3,7 @@ type TechnologyLogoProps = {
 }
 
 type FeatureIconProps = {
-  name: 'map' | 'ota' | 'realtime' | 'api'
+  name: 'map' | 'ota' | 'automation' | 'realtime' | 'api'
 }
 
 export function TechnologyLogo({ name }: TechnologyLogoProps) {
@@ -31,6 +31,11 @@ export function FeatureIcon({ name }: FeatureIconProps) {
       <>
         <path d="M7 18.5H5.5a3.5 3.5 0 0 1-.6-6.95A7 7 0 0 1 18.5 9.5v.25A4.25 4.25 0 0 1 18 18.22" />
         <path d="M12 21V11m-3.5 3.5L12 11l3.5 3.5" />
+      </>
+    ),
+    automation: (
+      <>
+        <path d="M13 2 4.5 13.5H11L10 22l9.5-11.5H13L13 2Z" />
       </>
     ),
     realtime: (

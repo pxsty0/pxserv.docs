@@ -13,6 +13,7 @@ export default {
     title: 'Özellikler'
   },
   'ota-ozelligi': 'OTA Özelliği',
+  'otomasyon-ozelligi': 'Otomasyon Özelliği',
   'gercek-zamanli-baglanti': 'Gerçek Zamanlı Bağlantı',
   'api-separator': {
     type: 'separator',

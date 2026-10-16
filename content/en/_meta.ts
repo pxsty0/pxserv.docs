@@ -13,6 +13,7 @@ export default {
     title: 'Features'
   },
   'ota-feature': 'OTA Feature',
+  'automation-feature': 'Automation Feature',
   'realtime-connection': 'Real-Time Connection',
   'api-separator': {
     type: 'separator',
