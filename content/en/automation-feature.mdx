@@ -195,22 +195,20 @@ void loop() {
 
 ### 3. Listening in real time with JavaScript / TypeScript
 
-When an automation updates a destination key, applications connected through Socket.IO or the JavaScript/TypeScript SDK receive the update immediately:
+When an automation updates a destination key, applications connected over WebSocket receive the update immediately:
 
 ```typescript
-import { io } from "socket.io-client";
+const ws = new WebSocket(
+  `wss://api.pxserv.net/?apiKey=${process.env.PXSERV_API_KEY}`
+);
 
-const socket = io("https://api.pxserv.net", {
-  auth: {
-    apiKey: process.env.PXSERV_API_KEY,
-  },
-});
+ws.onmessage = (msg) => {
+  const { event, data } = JSON.parse(msg.data);
 
-socket.on("setData", (data) => {
-  if (data.key === "fan_status") {
+  if (event === "setData" && data.key === "fan_status") {
     console.log("Automation updated fan status:", data.value);
   }
-});
+};
 ```
 
 ## Tips
@@ -244,6 +242,6 @@ Related documentation:
 
 * [Arduino Library](/en/arduino-library/)
 * [JavaScript / TypeScript Library](/en/javascript-typescript-library/)
-* [Real-Time Connection (Socket.IO)](/en/realtime-connection/)
+* [Real-Time Connection (WebSocket)](/en/realtime-connection/)
 * [REST API - Data Saving](/en/rest-api/database/data-saving/)
 

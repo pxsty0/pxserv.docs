@@ -1,20 +1,20 @@
-# Gerçek Zamanlı Bağlantı (Socket.IO)
+import { Callout } from "nextra/components";
 
-PxServ, **Socket.IO** aracılığıyla gerçek zamanlı çift yönlü iletişimi destekler. Proje API anahtarınızla kimlik doğrulaması yapın ve veri olaylarını anında dinleyin.
+# Gerçek Zamanlı Bağlantı (WebSocket)
 
-Aşağıdaki örnekler JavaScript/TypeScript kullanmaktadır. Aynı olay yapısı ve API anahtarı kimlik doğrulaması, Socket.IO istemcisi olan tüm dillerde (Python, Rust, Go, Java vb.) geçerlidir.
+PxServ, standart **WebSocket** (`wss://`) protokolü üzerinden gerçek zamanlı veri akışı sunar. Ek bir protokol katmanı veya üçüncü parti istemci kütüphanesi gerektirmeden; web tarayıcıları, mobil uygulamalar, sunucu servisleri ve ESP32 gibi gömülü cihazlardan proje API anahtarınızla bağlanıp veritabanı olaylarını anında dinleyebilirsiniz.
 
 ## Olay akışı
 
-İstemci bir kez kimlik doğrular; sonraki veri olayları aynı bağlantı üzerinden yayınlanır.
+İstemci bağlantı sırasında bir kez kimlik doğrular; ardından projede gerçekleşen veri değişiklikleri aynı WebSocket bağlantısı üzerinden JSON mesajları olarak iletilir.
 
 <div className="docs-mermaid">
 
 ```mermaid
 flowchart LR
   source(["Cihaz veya uygulama"]) -->|Veriyi günceller| pxserv[["PxServ"]]
-  client["Socket.IO istemcisi"] -->|apiKey ile bağlanır| pxserv
-  pxserv -->|setData olayı| client
+  client["WebSocket istemcisi"] -->|wss:// + API anahtarı| pxserv
+  pxserv -->|setData / removeData JSON| client
 
   classDef external fill:#121419,stroke:#596273,color:#e5e7eb,stroke-width:1.25px
   classDef service fill:#0d1d27,stroke:#2f86a8,color:#e0f2fe,stroke-width:1.5px
@@ -27,69 +27,157 @@ flowchart LR
 
 </div>
 
-## Bağlantı
+## Bağlantı adresi ve kimlik doğrulama
+
+**Endpoint:** `wss://api.pxserv.net/`
+
+PxServ WebSocket sunucusu iki farklı kimlik doğrulama yöntemini destekler:
+
+| Yöntem | Kullanım | Önerilen istemciler |
+| ------ | -------- | ------------------- |
+| Query parametresi (`apiKey`) | `wss://api.pxserv.net/?apiKey=PROJE_API_ANAHTARINIZ` | Web tarayıcıları, mobil uygulamalar, ESP32 ve tüm istemciler |
+| HTTP başlığı (`apikey`) | `apikey: PROJE_API_ANAHTARINIZ` | ESP32, Node.js, Python, Rust, Go ve diğer sunucu / gömülü istemciler |
+
+<Callout type="info">
+  <strong>Parametre ve başlık adlarına dikkat</strong>
+  <div>
+    Query parametresinde <code>apiKey</code> (camelCase), HTTP başlığında ise{" "}
+    <code>apikey</code> (küçük harf) kullanılır. Web tarayıcılarındaki yerleşik{" "}
+    <code>WebSocket</code> API'si özel başlık göndermeyi desteklemediği için web
+    ve mobil istemcilerde query parametresi yöntemini kullanın.
+  </div>
+</Callout>
+
+## Bağlantı kurma
+
+### Web / Mobil / JavaScript & TypeScript (Query parametresi)
+
+Tarayıcılarda ve modern JavaScript çalışma ortamlarında yerleşik `WebSocket` API'sini doğrudan kullanabilirsiniz:
 
 ```js
-const socket = io("https://api.pxserv.net", {
-  auth: {
-    apiKey: "proje_api_anahtariniz",
+// Web / Mobil (Query parametresi ile)
+const ws = new WebSocket("wss://api.pxserv.net/?apiKey=proje_api_anahtariniz");
+
+ws.onopen = () => {
+  console.log("PxServ WebSocket sunucusuna bağlandı.");
+};
+
+ws.onmessage = (msg) => {
+  const { event, data } = JSON.parse(msg.data);
+
+  if (event === "setData") {
+    console.log("Veri güncellendi:", data);
+  } else if (event === "removeData") {
+    console.log("Veri silindi:", data);
+  }
+};
+
+ws.onerror = (error) => {
+  console.error("WebSocket hatası:", error);
+};
+
+ws.onclose = () => {
+  console.log("PxServ bağlantısı kapatıldı.");
+};
+```
+
+### Sunucu ve gömülü istemciler (`apikey` başlığı)
+
+Özel HTTP başlıklarını destekleyen istemcilerde (ESP32, Node.js, Python, Rust, Go vb.) API anahtarını URL yerine `apikey` başlığıyla gönderebilirsiniz. Örneğin Node.js üzerinde `ws` paketi ile:
+
+```js
+import WebSocket from "ws";
+
+const ws = new WebSocket("wss://api.pxserv.net/", {
+  headers: {
+    apikey: "proje_api_anahtariniz",
   },
 });
 
-socket.on("connect", () => {
-  console.log("PxServ'e bağlandı.");
+ws.on("message", (raw) => {
+  const { event, data } = JSON.parse(raw.toString());
+  console.log(event, data);
 });
 ```
 
-## Olaylar
+## Mesaj yapısı ve olaylar
 
-### `setData` — Veri Güncellendi
-
-Bir anahtar-değer çifti kaydedildiğinde veya güncellendiğinde tetiklenir.
-
-```js
-socket.on("setData", (data) => {
-  console.log("Veri güncellendi:", data);
-});
-```
-
-**Örnek veri:**
+Sunucudan gelen tüm mesajlar `event` ve `data` alanlarını içeren bir JSON nesnesi biçimindedir:
 
 ```json
-{ "key": "sıcaklık", "lastUpdate": "2025-03-31T17:40:19.653Z", "icon": "hum", "value": "64.11" }
+{
+  "event": "setData",
+  "data": {}
+}
+```
+
+### `setData` — Veri güncellendi
+
+Projede bir anahtar-değer çifti kaydedildiğinde veya güncellendiğinde gönderilir.
+
+**Alanlar (`data`):**
+
+| Alan | Tür | Açıklama |
+| ---- | --- | -------- |
+| `key` | `string` | Oluşturulan veya güncellenen veritabanı anahtarı |
+| `icon` | `string` | Anahtarla ilişkili simge tanımlayıcısı |
+| `value` | `string` | Anahtarın güncel değeri |
+| `lastUpdate` | `string` | ISO 8601 formatında son güncelleme zamanı |
+
+**Örnek mesaj:**
+
+```json
+{
+  "event": "setData",
+  "data": {
+    "key": "sıcaklık",
+    "icon": "hum",
+    "value": "64.11",
+    "lastUpdate": "2025-03-31T17:40:19.653Z"
+  }
+}
 ```
 
 ***
 
-### `removeData` — Veri Silindi
+### `removeData` — Veri silindi
 
-Bir anahtar silindiğinde tetiklenir.
+Projeden bir anahtar silindiğinde gönderilir.
 
-```js
-socket.on("removeData", (data) => {
-  console.log("Veri silindi:", data);
-});
-```
+**Alanlar (`data`):**
 
-**Örnek veri:**
+| Alan | Tür | Açıklama |
+| ---- | --- | -------- |
+| `key` | `string` | Silinen veritabanı anahtarı |
+
+**Örnek mesaj:**
 
 ```json
-{ "key": "sıcaklık" }
+{
+  "event": "removeData",
+  "data": {
+    "key": "sıcaklık"
+  }
+}
 ```
 
 ***
 
-## Bağlantıyı Sonlandırma
+## Bağlantıyı sonlandırma
 
 ```js
-socket.disconnect();
+ws.close();
 ```
 
-## Diğer Diller
+## Diğer platformlar ve diller
 
-| Dil | Socket.IO İstemcisi |
-| --- | ------------------- |
-| JavaScript / TypeScript | [socket.io-client](https://socket.io/docs/v4/client-initialization/) |
-| Python | [python-socketio](https://python-socketio.readthedocs.io/en/latest/client.html) |
-| Rust | [rust-socketio](https://github.com/1c3t3a/rust-socketio) |
-| Go | [go-socket.io](https://github.com/googollee/go-socket.io) |
+Standart WebSocket protokolü kullanıldığı için her dil ve platformdaki yerleşik veya standart WebSocket istemcileriyle bağlanabilirsiniz:
+
+| Platform / Dil | WebSocket İstemcisi |
+| -------------- | ------------------- |
+| Web / Tarayıcı | Yerleşik [WebSocket API](https://developer.mozilla.org/en-US/docs/Web/API/WebSocket) |
+| Node.js | Yerleşik `WebSocket` (Node 22+) veya [ws](https://github.com/websockets/ws) |
+| ESP32 (Arduino / ESP-IDF) | [arduinoWebSockets](https://github.com/Links2004/arduinoWebSockets) / [esp_websocket_client](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/protocols/esp_websocket_client.html) |
+| Python | [websockets](https://websockets.readthedocs.io/) |
+| Rust | [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite) |
+| Go | [gorilla/websocket](https://github.com/gorilla/websocket) |

@@ -1,20 +1,20 @@
-# Real-Time Connection (Socket.IO)
+import { Callout } from "nextra/components";
 
-PxServ supports real-time bidirectional communication via **Socket.IO**. Authenticate using your project API key and listen for data events as they occur.
+# Real-Time Connection (WebSocket)
 
-The examples below use JavaScript/TypeScript. The same event structure and API key authentication apply to any language with a Socket.IO client (Python, Rust, Go, Java, etc.).
+PxServ delivers real-time data streams over the standard **WebSocket** (`wss://`) protocol. Without any custom protocol layer or third-party wrapper, web browsers, mobile apps, backend services, and embedded devices such as ESP32 can authenticate with a project API key and listen for database events as they happen.
 
 ## Event flow
 
-The client authenticates once; subsequent data events are delivered over the same connection.
+The client authenticates once when opening the connection; subsequent data changes in the project are pushed over the same WebSocket connection as JSON messages.
 
 <div className="docs-mermaid">
 
 ```mermaid
 flowchart LR
   source(["Device or application"]) -->|Updates data| pxserv[["PxServ"]]
-  client["Socket.IO client"] -->|Connects with apiKey| pxserv
-  pxserv -->|setData event| client
+  client["WebSocket client"] -->|wss:// + API key| pxserv
+  pxserv -->|setData / removeData JSON| client
 
   classDef external fill:#121419,stroke:#596273,color:#e5e7eb,stroke-width:1.25px
   classDef service fill:#0d1d27,stroke:#2f86a8,color:#e0f2fe,stroke-width:1.5px
@@ -27,54 +27,138 @@ flowchart LR
 
 </div>
 
+## Endpoint and authentication
+
+**Endpoint:** `wss://api.pxserv.net/`
+
+The PxServ WebSocket server supports two authentication methods:
+
+| Method | Usage | Recommended clients |
+| ------ | ----- | ------------------- |
+| Query parameter (`apiKey`) | `wss://api.pxserv.net/?apiKey=YOUR_PROJECT_API_KEY` | Web browsers, mobile apps, ESP32, and all clients |
+| HTTP header (`apikey`) | `apikey: YOUR_PROJECT_API_KEY` | ESP32, Node.js, Python, Rust, Go, and other server / embedded clients |
+
+<Callout type="info">
+  <strong>Parameter and header casing</strong>
+  <div>
+    Use <code>apiKey</code> (camelCase) as the query parameter and{" "}
+    <code>apikey</code> (lowercase) as the HTTP header. Because the built-in
+    browser <code>WebSocket</code> API does not support custom headers, use the
+    query parameter method in web and mobile clients.
+  </div>
+</Callout>
+
 ## Connecting
 
+### Web / Mobile / JavaScript & TypeScript (Query parameter)
+
+You can use the native `WebSocket` API directly in browsers and modern JavaScript runtimes:
+
 ```js
-const socket = io("https://api.pxserv.net", {
-  auth: {
-    apiKey: "your_project_api_key",
+// Web / Mobile (via query parameter)
+const ws = new WebSocket("wss://api.pxserv.net/?apiKey=your_project_api_key");
+
+ws.onopen = () => {
+  console.log("Connected to PxServ WebSocket server.");
+};
+
+ws.onmessage = (msg) => {
+  const { event, data } = JSON.parse(msg.data);
+
+  if (event === "setData") {
+    console.log("Data updated:", data);
+  } else if (event === "removeData") {
+    console.log("Data removed:", data);
+  }
+};
+
+ws.onerror = (error) => {
+  console.error("WebSocket error:", error);
+};
+
+ws.onclose = () => {
+  console.log("Disconnected from PxServ.");
+};
+```
+
+### Server and embedded clients (`apikey` header)
+
+In clients that support custom handshake headers (ESP32, Node.js, Python, Rust, Go, etc.), you can pass your API key using the `apikey` header instead of a query parameter. For example, with the `ws` package in Node.js:
+
+```js
+import WebSocket from "ws";
+
+const ws = new WebSocket("wss://api.pxserv.net/", {
+  headers: {
+    apikey: "your_project_api_key",
   },
 });
 
-socket.on("connect", () => {
-  console.log("Connected to PxServ.");
+ws.on("message", (raw) => {
+  const { event, data } = JSON.parse(raw.toString());
+  console.log(event, data);
 });
 ```
 
-## Events
+## Message format and events
 
-### `setData` — Data Updated
-
-Emitted when a key-value pair is saved or updated.
-
-```js
-socket.on("setData", (data) => {
-  console.log("Data updated:", data);
-});
-```
-
-**Example payload:**
+Every message sent by the server is a JSON object with `event` and `data` fields:
 
 ```json
-{ "key": "temperature", "lastUpdate": "2025-03-31T17:40:19.653Z", "icon": "hum", "value": "64.11" }
+{
+  "event": "setData",
+  "data": {}
+}
+```
+
+### `setData` — Data updated
+
+Sent when a key-value pair is created or updated in the project.
+
+**Fields (`data`):**
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `key` | `string` | The created or updated database key |
+| `icon` | `string` | Icon identifier associated with the key |
+| `value` | `string` | Current value of the key |
+| `lastUpdate` | `string` | Last update timestamp in ISO 8601 format |
+
+**Example message:**
+
+```json
+{
+  "event": "setData",
+  "data": {
+    "key": "temperature",
+    "icon": "hum",
+    "value": "64.11",
+    "lastUpdate": "2025-03-31T17:40:19.653Z"
+  }
+}
 ```
 
 ***
 
-### `removeData` — Data Removed
+### `removeData` — Data removed
 
-Emitted when a key is deleted.
+Sent when a key is deleted from the project.
 
-```js
-socket.on("removeData", (data) => {
-  console.log("Data removed:", data);
-});
-```
+**Fields (`data`):**
 
-**Example payload:**
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `key` | `string` | The deleted database key |
+
+**Example message:**
 
 ```json
-{ "key": "temperature" }
+{
+  "event": "removeData",
+  "data": {
+    "key": "temperature"
+  }
+}
 ```
 
 ***
@@ -82,14 +166,18 @@ socket.on("removeData", (data) => {
 ## Disconnecting
 
 ```js
-socket.disconnect();
+ws.close();
 ```
 
-## Other Languages
+## Other platforms and languages
 
-| Language | Socket.IO Client |
-| -------- | ---------------- |
-| JavaScript / TypeScript | [socket.io-client](https://socket.io/docs/v4/client-initialization/) |
-| Python | [python-socketio](https://python-socketio.readthedocs.io/en/latest/client.html) |
-| Rust | [rust-socketio](https://github.com/1c3t3a/rust-socketio) |
-| Go | [go-socket.io](https://github.com/googollee/go-socket.io) |
+Because PxServ uses the standard WebSocket protocol, you can connect with the built-in or standard WebSocket client in any language or platform:
+
+| Platform / Language | WebSocket Client |
+| ------------------- | ---------------- |
+| Web / Browser | Native [WebSocket API](https://developer.mozilla.org/en-US/docs/Web/API/WebSocket) |
+| Node.js | Native `WebSocket` (Node 22+) or [ws](https://github.com/websockets/ws) |
+| ESP32 (Arduino / ESP-IDF) | [arduinoWebSockets](https://github.com/Links2004/arduinoWebSockets) / [esp_websocket_client](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/protocols/esp_websocket_client.html) |
+| Python | [websockets](https://websockets.readthedocs.io/) |
+| Rust | [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite) |
+| Go | [gorilla/websocket](https://github.com/gorilla/websocket) |

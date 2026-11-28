@@ -195,22 +195,20 @@ void loop() {
 
 ### 3. JavaScript / TypeScript ile gerçek zamanlı dinleme
 
-Otomasyon bir hedef anahtarı güncellediğinde, Socket.IO veya JavaScript/TypeScript SDK kullanan uygulamalar da bu değişikliği anında yakalayabilir:
+Otomasyon bir hedef anahtarı güncellediğinde, WebSocket bağlantısı kullanan uygulamalar bu değişikliği anında yakalayabilir:
 
 ```typescript
-import { io } from "socket.io-client";
+const ws = new WebSocket(
+  `wss://api.pxserv.net/?apiKey=${process.env.PXSERV_API_KEY}`
+);
 
-const socket = io("https://api.pxserv.net", {
-  auth: {
-    apiKey: process.env.PXSERV_API_KEY,
-  },
-});
+ws.onmessage = (msg) => {
+  const { event, data } = JSON.parse(msg.data);
 
-socket.on("setData", (data) => {
-  if (data.key === "fan_durumu") {
+  if (event === "setData" && data.key === "fan_durumu") {
     console.log("Otomasyon fan durumunu güncelledi:", data.value);
   }
-});
+};
 ```
 
 ## İpuçları
@@ -244,6 +242,6 @@ PxServ Otomasyon Özelliği, cihazlardan gelen verileri bulut üzerinde koşulla
 
 - [Arduino Kütüphanesi](/tr/arduino-kutuphanesi/)
 - [JavaScript / TypeScript Kütüphanesi](/tr/javascript-typescript-kutuphanesi/)
-- [Gerçek Zamanlı Bağlantı (Socket.IO)](/tr/gercek-zamanli-baglanti/)
+- [Gerçek Zamanlı Bağlantı (WebSocket)](/tr/gercek-zamanli-baglanti/)
 - [REST API - Veri Kaydetme](/tr/rest-api/veritabani/veri-kaydetme/)
 
